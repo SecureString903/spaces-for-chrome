@@ -49,13 +49,19 @@ WHAT IT DOES
 • Icons your way — give each Space a color, an emoji, a site's favicon,
   or an uploaded image.
 • A Space-aware start page — the New Tab page shows a clock, search, and
-  your link groups (per Space or shared), edited right on the page. Give
-  a Space a homepage URL and new tabs in that Space go straight there.
-  Optional extras (weather, reachability dots for homelab links) are off
-  by default and clearly disclosed.
+  your link groups, edited right on the page. Each group picks where it
+  appears: everywhere, in one Space, or in any mix — so Work tabs open
+  to work links and Personal tabs to yours.
+• A homepage per Space — give a Space a homepage URL and every new tab
+  in it lands there instead: your ticket queue in Work, your dashboard
+  in Homelab. Set per Space, so the rest keep the start page.
+• Live status dots — mark a link group as internal and each link gets a
+  quiet dot showing whether it's reachable right now. Your homelab's
+  health at a glance on every new tab, checked straight from your
+  browser — no agent, no server, no account. Off by default.
 • Make it yours — dark, light, or match-system theme over animated
   glass, a solid color, or your own photo (kept on your device, never
-  uploaded).
+  uploaded). Optional weather for your coordinates, off by default.
 
 NOTE FOR MULTI-COMPUTER USE: Chrome syncs bookmarks, so bookmarks bar
 swaps follow your profile to other computers. If you use several
