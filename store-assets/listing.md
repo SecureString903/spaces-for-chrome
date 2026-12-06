@@ -38,8 +38,8 @@ WHAT IT DOES
 • Bookmarks in the side panel — browse any Space's folder (or the bar
   itself), open, add, move, and organize bookmarks right in the panel,
   pin a default folder per Space, or load any folder onto the bar with
-  one click. A sync-friendly alternative to bar swapping if you use
-  several computers.
+  one click. A quick way into any Space's bookmarks without touching
+  the bar.
 • Lazy loading — restored tabs load when you click them, so big Spaces
   switch instantly.
 • Safety nets — rolling backups of every replaced tab list, restorable
