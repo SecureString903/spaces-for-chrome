@@ -104,6 +104,18 @@ Mode: **Don't manage bookmarks**
 - [ ] Turning management back on and switching re-anchors cleanly (bar
       contents attributed to the Space focused at re-enable).
 
+Two computers, one synced profile (needs a second machine; otherwise
+verify single-machine swaps still pass above — the ledger must not
+change them)
+- [ ] Switch to a pinned Space on computer A; once sync settles,
+      computer B's bar shows the same set and B does NOT stash it
+      (B is not the steward).
+- [ ] On computer B, switch to a different pinned Space: the outgoing
+      set lands in the correct Space folder (not "Saved bar"), the new
+      set loads, and A leaves it alone.
+- [ ] Close the owning Space's last window on the machine that switched
+      last: the bar empties on both once sync settles.
+
 Panel section
 - [ ] Dropdown lists the folders under *Spaces*; drill into a subfolder
       and back out with ◀.

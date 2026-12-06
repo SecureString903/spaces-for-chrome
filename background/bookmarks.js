@@ -19,6 +19,114 @@ const K_BAR_FOLDER = 'barFolderId'; // which folder the bar's contents came from
 const ROOT_FOLDER_NAME = 'Spaces';
 const ARCHIVE_FOLDER_NAME = 'Saved bar';
 
+// ---- synced bar ledger ----
+//
+// Chrome syncs the bookmark tree itself, so when two computers share one
+// profile they share ONE bookmarks bar — but each install used to track
+// "who owns the bar" only locally, so the second machine would stash the
+// bar's contents into the wrong Space's folder. The ledger is the shared
+// record, in chrome.storage.sync: which Space's bookmarks are on the bar
+// and which machine put them there. Names, not ids — Space ids and
+// bookmark node ids are different on every machine; folder titles under
+// the Spaces root are the cross-machine identity (the same rule the
+// folder re-adoption logic already uses).
+//
+// Stewardship: the machine that last changed the bar (`by`) is its
+// steward. Automatic reconciles (stash when the owner Space has no window)
+// run only on the steward — the other machine's bar activity is none of
+// ours. An explicit user action (switch, load-to-bar) may always take
+// over; it stashes to the LEDGER's folder, not the local record, so a
+// takeover never mis-files the other machine's bookmarks.
+
+const K_LEDGER = 'barLedger'; // chrome.storage.sync
+const K_MACHINE = 'machineId'; // chrome.storage.local
+
+let machineIdPromise = null;
+export function getMachineId() {
+  machineIdPromise ??= (async () => {
+    const { [K_MACHINE]: existing } = await chrome.storage.local.get(K_MACHINE);
+    if (existing) return existing;
+    const id = crypto.randomUUID();
+    await chrome.storage.local.set({ [K_MACHINE]: id });
+    return id;
+  })();
+  return machineIdPromise;
+}
+
+async function readLedger() {
+  try {
+    const { [K_LEDGER]: ledger } = await chrome.storage.sync.get(K_LEDGER);
+    return ledger && typeof ledger === 'object' ? ledger : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeLedger(ownerName, folderTitle) {
+  try {
+    await chrome.storage.sync.set({
+      [K_LEDGER]: {
+        owner: ownerName ?? null,
+        folder: folderTitle ?? null,
+        by: await getMachineId(),
+        at: Date.now()
+      }
+    });
+  } catch (e) {
+    console.warn('Spaces: bar ledger write failed', e);
+  }
+}
+
+// True when this machine may run AUTOMATIC bar maintenance: it is the
+// steward, or no ledger exists yet (single-machine / pre-ledger profile).
+export async function isBarSteward() {
+  const ledger = await readLedger();
+  if (!ledger || !ledger.by) return true;
+  return ledger.by === (await getMachineId());
+}
+
+// The ledger names the folder the bar's contents came from; resolve that
+// to a local node under the Spaces root (titles are the shared identity).
+async function ledgerFolderId(ledger, { create = false } = {}) {
+  if (!ledger?.folder) return null;
+  try {
+    const rootId = await getSpacesRootId();
+    const children = await chrome.bookmarks.getChildren(rootId);
+    const found = children.find((n) => !n.url && n.title === ledger.folder);
+    if (found) return found.id;
+    if (!create) return null;
+    const made = await chrome.bookmarks.create({ parentId: rootId, title: ledger.folder });
+    return made.id;
+  } catch {
+    return null;
+  }
+}
+
+// Bring the local owner/folder records in line with a ledger written by
+// another machine. Never moves a bookmark — Chrome sync transports those.
+export async function adoptLedgerLocally(ledger = null) {
+  try {
+    ledger ??= await readLedger();
+    if (!ledger) return;
+    if (ledger.by === (await getMachineId())) return; // our own records are authoritative
+    const spaces = await getSpaces();
+    const ownerId = ledger.owner ? spaces.find((s) => s.name === ledger.owner)?.id ?? null : null;
+    const folderId = await ledgerFolderId(ledger);
+    if (!ledger.owner && !ledger.folder) {
+      await chrome.storage.local.remove([K_BAR_OWNER, K_BAR_FOLDER]);
+    } else {
+      await chrome.storage.local.set({ [K_BAR_OWNER]: ownerId, [K_BAR_FOLDER]: folderId });
+    }
+  } catch (e) {
+    console.warn('Spaces: ledger adoption failed', e);
+  }
+}
+
+async function folderTitle(folderId) {
+  const nodes = await chrome.bookmarks.get(folderId).catch(() => null);
+  return nodes?.[0]?.title ?? null;
+}
+
 // All bar mutations are serialized through this queue so rapid switches
 // can't interleave moves.
 let queue = Promise.resolve();
@@ -138,12 +246,15 @@ async function verifyFolder(id) {
   return nodes?.[0] && !nodes[0].url ? id : null;
 }
 
-// Return the bar's current contents to the folder they came from
-// (preferred), the owner Space's folder (legacy fallback), or the archive.
+// Return the bar's current contents to the folder the synced ledger names
+// (another machine may have changed the bar since our local record was
+// written), then the locally recorded source folder, then the owner
+// Space's folder (legacy fallback), then the archive.
 async function stashBar(barId, spaces, ownerId, recordedFolderId) {
   const barChildren = await chrome.bookmarks.getChildren(barId);
-  if (!barChildren.length) return;
-  let stashId = await verifyFolder(recordedFolderId);
+  if (!barChildren.length) return null;
+  let stashId = await ledgerFolderId(await readLedger(), { create: true });
+  if (!stashId) stashId = await verifyFolder(recordedFolderId);
   if (!stashId && ownerId && spaces.some((s) => s.id === ownerId)) {
     stashId = await folderForSpace(ownerId);
   }
@@ -151,6 +262,7 @@ async function stashBar(barId, spaces, ownerId, recordedFolderId) {
     stashId = await findOrCreateFolder(await getSpacesRootId(), ARCHIVE_FOLDER_NAME);
   }
   await moveChildren(barId, stashId);
+  return stashId;
 }
 
 // Swap the bar from its current owner to targetSpaceId. `fallbackOwnerId`
@@ -180,10 +292,19 @@ export function swapBars(fallbackOwnerId, targetSpaceId) {
       const pinnedId = await verifyFolder(target.bookmarkFolderId);
       if (mode === 'pinned' && !pinnedId) return;
       const loadId = pinnedId ?? (await folderForSpace(targetSpaceId));
+      const loadTitle = await folderTitle(loadId);
+      const ledger = await readLedger();
+      // Another machine already put this Space's bookmarks on the (synced)
+      // bar: adopt the state instead of stashing and reloading what is
+      // already there.
+      if (ledger && ledger.owner === target.name && ledger.folder === loadTitle) {
+        await chrome.storage.local.set({ [K_BAR_OWNER]: targetSpaceId, [K_BAR_FOLDER]: loadId });
+        return;
+      }
       const currentFolder =
         (await verifyFolder(store[K_BAR_FOLDER])) ??
         (owner && spaces.some((s) => s.id === owner) ? await folderForSpace(owner) : null);
-      if (owner === targetSpaceId && currentFolder === loadId) {
+      if (!ledger && owner === targetSpaceId && currentFolder === loadId) {
         await chrome.storage.local.set({ [K_BAR_OWNER]: targetSpaceId, [K_BAR_FOLDER]: loadId });
         return;
       }
@@ -193,6 +314,7 @@ export function swapBars(fallbackOwnerId, targetSpaceId) {
       await stashBar(bar.id, spaces, owner, currentFolder);
       await moveChildren(loadId, bar.id);
       await chrome.storage.local.set({ [K_BAR_OWNER]: targetSpaceId, [K_BAR_FOLDER]: loadId });
+      await writeLedger(target.name, loadTitle);
     } catch (e) {
       console.warn('Spaces: bookmark bar swap failed', e);
     }
@@ -224,6 +346,8 @@ export function loadFolderToBar(folderId, ownerSpaceId = null) {
       const update = { [K_BAR_FOLDER]: loadId };
       if (ownerSpaceId) update[K_BAR_OWNER] = ownerSpaceId;
       await chrome.storage.local.set(update);
+      const ownerName = ownerSpaceId ? spaces.find((s) => s.id === ownerSpaceId)?.name ?? null : null;
+      await writeLedger(ownerName, await folderTitle(loadId));
     } catch (e) {
       console.warn('Spaces: load folder to bar failed', e);
     }
@@ -239,12 +363,21 @@ export function stashBarIfOwnedBy(spaceId) {
     try {
       if (mySeq !== swapSeq) return;
       if ((await getSettings()).bookmarkMode === 'off') return;
+      // Automatic maintenance: only the bar's steward machine stashes.
+      // Another computer's Space is legitimately on the (synced) bar even
+      // though no window here shows it.
+      if (!(await isBarSteward())) return;
       const store = await chrome.storage.local.get([K_BAR_OWNER, K_BAR_FOLDER]);
       if (store[K_BAR_OWNER] !== spaceId) return;
       const bar = await getBarNode();
       if (!bar) return;
-      await stashBar(bar.id, await getSpaces(), spaceId, store[K_BAR_FOLDER]);
+      const stashId = await stashBar(bar.id, await getSpaces(), spaceId, store[K_BAR_FOLDER]);
       await chrome.storage.local.remove([K_BAR_OWNER, K_BAR_FOLDER]);
+      // Owner null = the bar is meant to be empty; the folder still names
+      // where its contents went, so a machine that acts before the
+      // bookmark moves finish syncing stashes strays to the same place.
+      const dest = stashId ? await folderTitle(stashId) : (await readLedger())?.folder ?? null;
+      await writeLedger(null, dest);
     } catch (e) {
       console.warn('Spaces: bar stash on window close failed', e);
     }
@@ -271,12 +404,13 @@ export function onSpaceDeleted(spaceId) {
   return enqueue(async () => {
     try {
       const store = await chrome.storage.local.get([K_BAR_OWNER, K_BAR_FOLDER]);
-      if (store[K_BAR_OWNER] === spaceId) {
+      if (store[K_BAR_OWNER] === spaceId && (await isBarSteward())) {
         const bar = await getBarNode();
         if (bar) {
           const stashId = (await verifyFolder(store[K_BAR_FOLDER])) ?? (await folderForSpace(spaceId));
           const barChildren = await chrome.bookmarks.getChildren(bar.id);
           if (barChildren.length) await moveChildren(bar.id, stashId);
+          await writeLedger(null, await folderTitle(stashId));
         }
         await chrome.storage.local.remove([K_BAR_OWNER, K_BAR_FOLDER]);
       }

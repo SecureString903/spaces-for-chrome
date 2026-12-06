@@ -17,7 +17,10 @@ import {
   getBarNodeId,
   getBarOwnerId,
   linkSpaceFolder,
-  stashBarIfOwnedBy
+  stashBarIfOwnedBy,
+  isBarSteward,
+  adoptLedgerLocally,
+  getMachineId
 } from './bookmarks.js';
 
 // If the Space that owns the bookmarks bar is not live in any window, its
@@ -135,13 +138,17 @@ async function reassociateWindows() {
   }
 }
 
-chrome.runtime.onStartup.addListener(() => reassociateWindows().then(reconcileBarOwner));
+chrome.runtime.onStartup.addListener(() =>
+  reassociateWindows().then(adoptLedgerLocally).then(reconcileBarOwner)
+);
 // Also run on every service-worker cold start: covers extension
 // reload/update, where onStartup never fires but the session map is gone.
-// The empty-map guard makes routine worker wake-ups a no-op. The bar
+// The empty-map guard makes routine worker wake-ups a no-op. The ledger
+// adoption brings local bar records in line with what another computer
+// may have done to the synced bar while this one was off; the bar
 // reconcile runs after re-association so a freshly re-attached Space
 // counts as live before the bar is judged ownerless.
-reassociateWindows().then(reconcileBarOwner);
+reassociateWindows().then(adoptLedgerLocally).then(reconcileBarOwner);
 
 // Optional "follow focus" bookmark mode: when the user focuses a window in
 // a different Space, bring that Space's bookmarks onto the bar.
@@ -165,14 +172,32 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
 let lastBookmarkMode = null;
 state.getSettings().then((s) => (lastBookmarkMode = s.bookmarkMode));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync' && changes.settings) {
+  if (area !== 'sync') return;
+  if (changes.settings) {
     state.getSettings().then(async (s) => {
       const prevMode = lastBookmarkMode;
       lastBookmarkMode = s.bookmarkMode;
       if (prevMode === 'off' && s.bookmarkMode !== 'off') {
-        const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
-        const map = await state.getWinMap();
-        await setBarOwner(win && map[win.id] ? map[win.id] : null);
+        // The mode setting syncs, so this transition fires on every
+        // machine at once: only the bar's steward re-records an owner;
+        // the others take their records from the ledger.
+        if (await isBarSteward()) {
+          const win = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+          const map = await state.getWinMap();
+          await setBarOwner(win && map[win.id] ? map[win.id] : null);
+        } else {
+          await adoptLedgerLocally();
+        }
+      }
+    });
+  }
+  // Another computer changed the synced bookmarks bar: align the local
+  // owner/folder records with its ledger entry. The bookmarks themselves
+  // travel through Chrome's own bookmark sync.
+  if (changes.barLedger?.newValue) {
+    getMachineId().then((me) => {
+      if (changes.barLedger.newValue.by !== me) {
+        adoptLedgerLocally(changes.barLedger.newValue);
       }
     });
   }

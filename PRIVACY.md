@@ -1,6 +1,6 @@
 # Privacy Policy — Spaces (Workspaces for Chrome)
 
-_Last updated: November 24, 2026_
+_Last updated: December 6, 2026_
 
 ## The short version
 
@@ -26,7 +26,10 @@ entirely on your device:
   uploaded or transmitted anywhere, and it does not sync (images are too
   large for Chrome's settings sync).
 
-Your **options-page preferences** (and nothing else) are saved with
+Your **options-page preferences**, plus one small **bookmarks-bar
+record** (the name of the Space whose bookmarks are currently on the
+bar and a random identifier for the computer that put them there, so
+your own installs don't undo each other's bar swaps), are saved with
 `chrome.storage.sync`, which means Chrome itself may sync them between
 your own signed-in Chrome browsers. This is Chrome's standard settings
 sync — the data goes to your Google account the same way your other

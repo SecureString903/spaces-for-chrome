@@ -63,11 +63,11 @@ WHAT IT DOES
   glass, a solid color, or your own photo (kept on your device, never
   uploaded). Optional weather for your coordinates, off by default.
 
-NOTE FOR MULTI-COMPUTER USE: Chrome syncs bookmarks, so bookmarks bar
-swaps follow your profile to other computers. If you use several
-computers with one Chrome profile, choose "Only for pinned Spaces" (the
-bar moves only for Spaces you deliberately pin) or "Don't manage
-bookmarks" in Options.
+MULTI-COMPUTER READY: Chrome syncs bookmarks, so all your signed-in
+computers share one bookmarks bar. Spaces installs coordinate over a
+small synced record of which Space's bookmarks are on the bar, so you
+can switch Spaces on any computer and the bar follows you — without
+your installs undoing each other.
 
 PRIVATE BY DESIGN
 

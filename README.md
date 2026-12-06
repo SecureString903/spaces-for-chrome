@@ -112,14 +112,26 @@ bar is untouched except when switching to a Space whose folder you've
 
 ## Using the same Chrome profile on several computers
 
-Chrome syncs bookmarks themselves, so the per-Space bookmarks bar swaps
-follow you to every signed-in computer: your other machines will show the
-last active Space's bar, with the remaining Spaces' bookmarks under
-**Other Bookmarks → Spaces**. Nothing is ever lost, but if you actively
-use multiple computers, set the bookmarks bar mode to **Don't manage
-bookmarks** in Options. (Running bookmark swapping on two computers at
-once against one synced profile is not supported — both installs would
-fight over the single synced bar.)
+Chrome syncs bookmarks themselves, so there is one bookmarks bar shared
+by all your signed-in computers: it shows the Space that was switched to
+most recently on *any* of them, with the remaining Spaces' bookmarks
+under **Other Bookmarks → Spaces**.
+
+Spaces installs coordinate over a small synced ledger that records which
+Space's bookmarks are on the bar and which computer put them there. An
+explicit switch on any computer takes the bar over cleanly (outgoing
+bookmarks are stashed into the folder the ledger names); automatic
+tidying (emptying the bar when its Space's last window closes) runs only
+on the computer that last set the bar, so installs never undo each
+other. Spaces themselves, saved tabs, and start-page link groups remain
+per-machine — create your Spaces on each computer (same names, so they
+adopt the same synced bookmark folders) and move link groups with the
+start page's JSON export/import.
+
+Two practical notes: give Chrome sync a moment to settle before
+switching Spaces on a second computer, and don't switch on two computers
+at the same instant — a stray caught mid-sync is filed into the ledger's
+folder rather than lost, but it's churn you can avoid.
 
 ## Integration API
 
