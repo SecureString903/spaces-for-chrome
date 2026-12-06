@@ -1,8 +1,8 @@
 ﻿{
   "manifest_version": 3,
-  "name": "Spaces â€” Workspaces for Chrome",
+  "name": "Spaces — Workspaces for Chrome",
   "version": "0.14.0",
-  "description": "Save your window's tabs into named Spaces and swap between them instantly. Work, personal, projects â€” one clean window per context.",
+  "description": "Save your window's tabs into named Spaces and swap between them instantly. Work, personal, projects — one clean window per context.",
   "minimum_chrome_version": "116",
   "permissions": ["tabs", "tabGroups", "storage", "sidePanel", "favicon", "bookmarks"],
   "background": {
